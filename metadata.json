@@ -1,0 +1,6 @@
+{
+  "name": "Hookcraft",
+  "description": "AI-powered UGC ad content marketing studio for generating scroll-stopping hooks, authentic Problem-Solution-CTA scripts, platform adaptations, structured prompts, and GitHub-ready deliverables.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
