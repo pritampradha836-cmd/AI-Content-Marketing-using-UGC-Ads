@@ -428,6 +428,194 @@ Tag Future Interns naturally at the end. Keep paragraphs short and scannable (14
   }
 });
 
+app.post('/api/adapt-script', async (req: Request, res: Response) => {
+  try {
+    const {
+      brandName,
+      productName,
+      brandType,
+      coreProblem,
+      keySolution,
+      offerOrCta,
+      sourceScript,
+      targetPlatform,
+      targetTone,
+      targetDuration,
+    } = req.body ?? {};
+
+    if (!brandName?.trim() || !sourceScript?.title || !Array.isArray(sourceScript?.beats)) {
+      res.status(400).json({ error: 'Valid source script and brand details are required.' });
+      return;
+    }
+
+    const platform = targetPlatform || sourceScript.platform || 'Instagram Reels';
+    const tone = targetTone || 'Raw & Honest Friend';
+    const duration = targetDuration || '25 sec';
+
+    const sourceSummary = sourceScript.beats
+      .map((b: { stage: string; timeRange: string; spokenLine: string }) => `${b.stage} (${b.timeRange}): "${b.spokenLine}"`)
+      .join('\n');
+
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction: SYSTEM_BASE,
+      input: `Adapt and rewrite this UGC ad script for a new variation.
+
+Brand: ${brandName} (${brandType || 'D2C Brand'})
+Product: ${productName || ''}
+Core Problem: ${coreProblem || ''}
+Solution: ${keySolution || ''}
+Offer/CTA: ${offerOrCta || ''}
+
+Original Script Title: ${sourceScript.title}
+Original Beats:
+${sourceSummary}
+
+Rewrite targets:
+- Target Platform: ${platform}
+- Target Voice & Tone: ${tone}
+- Target Duration: ${duration}
+
+Keep it genuinely human, fresh, and tailored to ${platform} viewer pacing. Include 6 beats (Hook, Problem, Agitation, Solution, Proof, CTA) with accurate time ranges that fit ${duration}.`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            title: { type: 'string' },
+            platform: {
+              type: 'string',
+              enum: ['Instagram Reels', 'Facebook Ads', 'YouTube Shorts'],
+            },
+            duration: { type: 'string' },
+            angle: { type: 'string' },
+            creatorPersona: { type: 'string' },
+            beats: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  stage: {
+                    type: 'string',
+                    enum: ['Hook', 'Problem', 'Agitation', 'Solution', 'Proof', 'CTA'],
+                  },
+                  timeRange: { type: 'string' },
+                  spokenLine: { type: 'string' },
+                  visualDirection: { type: 'string' },
+                  onScreenText: { type: 'string' },
+                },
+                required: ['stage', 'timeRange', 'spokenLine', 'visualDirection', 'onScreenText'],
+              },
+            },
+            editingNotes: { type: 'string' },
+            aiVideoIdea: { type: 'string' },
+            caption: { type: 'string' },
+            hashtags: { type: 'array', items: { type: 'string' } },
+            ctaLine: { type: 'string' },
+          },
+          required: [
+            'title',
+            'platform',
+            'duration',
+            'angle',
+            'creatorPersona',
+            'beats',
+            'editingNotes',
+            'aiVideoIdea',
+            'caption',
+            'hashtags',
+            'ctaLine',
+          ],
+        },
+      },
+    });
+
+    const parsed = safeParseJson<Record<string, unknown>>(
+      interaction.output_text,
+      'Gemini returned an empty response while adapting the script.',
+    );
+
+    const script = {
+      ...parsed,
+      id: `script-${Date.now().toString(36)}`,
+    };
+
+    res.json({ script });
+  } catch (error) {
+    const formatted = formatGeminiError(error);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
+app.post('/api/generate-pitch', async (req: Request, res: Response) => {
+  try {
+    const {
+      brandName,
+      productName,
+      brandType,
+      locationOrMarket,
+      coreProblem,
+      hooksCount,
+      scriptsCount,
+      sampleHook,
+    } = req.body ?? {};
+
+    if (!brandName?.trim() || !productName?.trim()) {
+      res.status(400).json({ error: 'Brand name and product name are required.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      system_instruction:
+        'You write concise, respectful, zero-spam client outreach messages for freelance UGC scriptwriters and AI content marketers. Never sound desperate or salesy. Lead with real value — reference the actual sample hook written for their brand.',
+      input: `Draft 3 ready-to-send client pitch messages pitching a custom UGC Ad Script Package to the founder/manager of "${brandName}" (${brandType || 'D2C Brand'}, ${locationOrMarket || 'Online'}).
+
+Product / Service: ${productName}
+Customer problem we addressed: ${coreProblem || ''}
+Free sample work already prepared: ${scriptsCount || 3} scripts and ${hooksCount || 6} scroll-stopping hooks
+Example opening hook: "${sampleHook || ''}"
+
+Deliver in strict JSON:
+1. "coldEmailSubject": crisp, un-spammy subject line (max 8 words)
+2. "coldEmailBody": 110–150 word email pitching the pack with clear low-friction next step (reply to see the scripts, no pushy calendar links)
+3. "instagramDm": friendly 45–65 word DM mentioning the free sample hook
+4. "whatsappMessage": concise 50–75 word WhatsApp message suited for a local business owner or founder.`,
+      store: false,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            coldEmailSubject: { type: 'string' },
+            coldEmailBody: { type: 'string' },
+            instagramDm: { type: 'string' },
+            whatsappMessage: { type: 'string' },
+          },
+          required: ['coldEmailSubject', 'coldEmailBody', 'instagramDm', 'whatsappMessage'],
+        },
+      },
+    });
+
+    const pitch = safeParseJson<{
+      coldEmailSubject: string;
+      coldEmailBody: string;
+      instagramDm: string;
+      whatsappMessage: string;
+    }>(interaction.output_text, 'Gemini returned an empty response while generating outreach pitch.');
+
+    res.json({ pitch });
+  } catch (error) {
+    const formatted = formatGeminiError(error);
+    res.status(formatted.status).json({ error: formatted.message });
+  }
+});
+
 async function startServer() {
   if (!isProd) {
     const { createServer } = await import('vite');

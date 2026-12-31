@@ -1,7 +1,13 @@
 import { useMemo, useState } from 'react';
-import { Download, FileCode2, FileText } from 'lucide-react';
+import { Download, FileCode2, FileText, FolderArchive, Loader2 } from 'lucide-react';
 import { UGCAdPack } from '../types';
-import { buildCombinedMarkdown, buildGitHubFiles, downloadTextFile, slugify } from '../utils/githubExport';
+import {
+  buildCombinedMarkdown,
+  buildGitHubFiles,
+  downloadRepositoryZip,
+  downloadTextFile,
+  slugify,
+} from '../utils/githubExport';
 import { CopyButton } from './CopyButton';
 
 interface GitHubExportViewProps {
@@ -11,6 +17,7 @@ interface GitHubExportViewProps {
 export function GitHubExportView({ pack }: GitHubExportViewProps) {
   const files = useMemo(() => buildGitHubFiles(pack), [pack]);
   const [selectedPath, setSelectedPath] = useState<string>(files[0].path);
+  const [zipping, setZipping] = useState(false);
 
   const activeFile = files.find((f) => f.path === selectedPath) || files[0];
   const repoSlug = `${slugify(pack.brandName)}-ugc-ad-pack`;
@@ -23,6 +30,15 @@ export function GitHubExportView({ pack }: GitHubExportViewProps) {
 
   const handleDownloadAll = () => {
     downloadTextFile(`${repoSlug}-complete.md`, buildCombinedMarkdown(pack), 'text/markdown;charset=utf-8');
+  };
+
+  const handleDownloadZip = async () => {
+    setZipping(true);
+    try {
+      await downloadRepositoryZip(pack);
+    } finally {
+      setZipping(false);
+    }
   };
 
   return (
@@ -40,14 +56,29 @@ export function GitHubExportView({ pack }: GitHubExportViewProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleDownloadAll}
-          className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
-        >
-          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Download full pack (.md)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={handleDownloadAll}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Combined .md</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadZip}
+            disabled={zipping}
+            className="inline-flex items-center gap-2 rounded-md bg-blue-700 px-4 py-2 text-xs font-medium text-white hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {zipping ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <FolderArchive className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>Download repo (.zip)</span>
+          </button>
+        </div>
       </div>
 
       {/* File Tree + Preview Split */}

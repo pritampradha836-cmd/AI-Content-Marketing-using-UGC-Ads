@@ -1,3 +1,4 @@
+import JSZip from 'jszip';
 import { UGCAdPack } from '../types';
 
 export interface ExportFile {
@@ -16,6 +17,7 @@ export function slugify(value: string): string {
 
 export function buildGitHubFiles(pack: UGCAdPack): ExportFile[] {
   const repoSlug = `${slugify(pack.brandName)}-ugc-ad-pack`;
+  const starredHooks = pack.hooks.filter((h) => h.starred);
 
   const readme = `# ${pack.brandName} — UGC Ad Content Pack
 
@@ -96,12 +98,18 @@ ${pack.promptDocs.psychologyNotes}
 `;
 
   const hooksMd = `# Hooks & CTAs — ${pack.brandName} (${pack.productName})
-
+${
+  starredHooks.length > 0
+    ? `\n## Shortlisted Winning Hooks (${starredHooks.length})\n\n${starredHooks
+        .map((h, i) => `${i + 1}. **[${h.trigger} · ${h.platformFit}]** "${h.text}"`)
+        .join('\n')}\n`
+    : ''
+}
 ## Scroll-Stopping Hooks (${pack.hooks.length})
 
 ${pack.hooks
   .map(
-    (h, idx) => `### ${idx + 1}. ${h.trigger} · ${h.platformFit}
+    (h, idx) => `### ${idx + 1}. ${h.starred ? '★ ' : ''}${h.trigger} · ${h.platformFit}
 
 - **Spoken Hook:** "${h.text}"
 - **Visual Cue (Frame 1):** ${h.visualCue}
@@ -193,6 +201,28 @@ export function downloadTextFile(filename: string, content: string, mime = 'text
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadRepositoryZip(pack: UGCAdPack): Promise<void> {
+  const repoSlug = `${slugify(pack.brandName)}-ugc-ad-pack`;
+  const zip = new JSZip();
+  const root = zip.folder(repoSlug);
+  if (!root) return;
+
+  const files = buildGitHubFiles(pack);
+  for (const file of files) {
+    root.file(file.path, file.content);
+  }
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${repoSlug}.zip`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

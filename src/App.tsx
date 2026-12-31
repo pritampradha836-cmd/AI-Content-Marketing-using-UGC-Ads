@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
+  Briefcase,
   FileCode2,
   FolderGit2,
   Layers,
   Menu,
   Plus,
+  Search,
   Share2,
   Sparkles,
   X,
@@ -13,19 +15,22 @@ import { AdPackView } from './components/AdPackView';
 import { GitHubExportView } from './components/GitHubExportView';
 import { HookLabView } from './components/HookLabView';
 import { NewPackModal } from './components/NewPackModal';
+import { PitchView } from './components/PitchView';
 import { PromptSystemView } from './components/PromptSystemView';
 import { SocialShowcaseView } from './components/SocialShowcaseView';
 import { STARTER_PACKS } from './data/starterPacks';
-import { SocialShowcase, UGCAdPack, UGCHook } from './types';
+import { ClientPitch, SocialShowcase, UGCAdPack, UGCHook, UGCScript } from './types';
 
-type StudioTab = 'pack' | 'hooks' | 'prompts' | 'export' | 'social';
+type StudioTab = 'pack' | 'hooks' | 'prompts' | 'pitch' | 'export' | 'social';
 
 const STORAGE_KEY = 'hookcraft_custom_packs_v1';
+const STARTER_OVERRIDES_KEY = 'hookcraft_starter_overrides_v1';
 
 const NAV_ITEMS: Array<{ id: StudioTab; label: string; icon: typeof Layers }> = [
   { id: 'pack', label: 'Ad Pack Studio', icon: Layers },
   { id: 'hooks', label: 'Hook Lab', icon: Sparkles },
   { id: 'prompts', label: 'Prompt System', icon: FileCode2 },
+  { id: 'pitch', label: 'Agency Pitch', icon: Briefcase },
   { id: 'export', label: 'GitHub Export', icon: FolderGit2 },
   { id: 'social', label: 'Social Showcase', icon: Share2 },
 ];
@@ -41,13 +46,27 @@ function loadCustomPacks(): UGCAdPack[] {
   }
 }
 
+function loadStarterOverrides(): Record<string, UGCAdPack> {
+  try {
+    const raw = localStorage.getItem(STARTER_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
   const [customPacks, setCustomPacks] = useState<UGCAdPack[]>(() => loadCustomPacks());
+  const [starterOverrides, setStarterOverrides] = useState<Record<string, UGCAdPack>>(() =>
+    loadStarterOverrides(),
+  );
   const [activePackId, setActivePackId] = useState<string>(STARTER_PACKS[0].id);
   const [activeTab, setActiveTab] = useState<StudioTab>('pack');
   const [newPackOpen, setNewPackOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [starterOverrides, setStarterOverrides] = useState<Record<string, UGCAdPack>>({});
+  const [packSearch, setPackSearch] = useState('');
 
   useEffect(() => {
     try {
@@ -57,12 +76,50 @@ export default function App() {
     }
   }, [customPacks]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STARTER_OVERRIDES_KEY, JSON.stringify(starterOverrides));
+    } catch {
+      // Ignore storage quota issues quietly
+    }
+  }, [starterOverrides]);
+
   const allPacks: UGCAdPack[] = [
     ...customPacks,
     ...STARTER_PACKS.map((sp) => starterOverrides[sp.id] || sp),
   ];
 
   const activePack = allPacks.find((p) => p.id === activePackId) || allPacks[0];
+
+  const searchLower = packSearch.trim().toLowerCase();
+  const matchesSearch = (pack: UGCAdPack) => {
+    if (!searchLower) return true;
+    return (
+      pack.brandName.toLowerCase().includes(searchLower) ||
+      pack.productName.toLowerCase().includes(searchLower) ||
+      pack.brandType.toLowerCase().includes(searchLower)
+    );
+  };
+
+  const filteredCustomPacks = customPacks.filter(matchesSearch);
+  const filteredStarterPacks = STARTER_PACKS.map((sp) => starterOverrides[sp.id] || sp).filter(
+    matchesSearch,
+  );
+
+  const updatePack = (packId: string, updater: (pack: UGCAdPack) => UGCAdPack) => {
+    const isCustom = customPacks.some((p) => p.id === packId);
+    if (isCustom) {
+      setCustomPacks((prev) => prev.map((p) => (p.id === packId ? updater(p) : p)));
+      return;
+    }
+    const base = starterOverrides[packId] || STARTER_PACKS.find((p) => p.id === packId);
+    if (base) {
+      setStarterOverrides((prev) => ({
+        ...prev,
+        [packId]: updater(base),
+      }));
+    }
+  };
 
   const handleCreatedPack = (pack: UGCAdPack) => {
     setCustomPacks((prev) => [pack, ...prev]);
@@ -78,37 +135,50 @@ export default function App() {
   };
 
   const handleAddHooks = (packId: string, newHooks: UGCHook[]) => {
-    const isCustom = customPacks.some((p) => p.id === packId);
-    if (isCustom) {
-      setCustomPacks((prev) =>
-        prev.map((p) => (p.id === packId ? { ...p, hooks: [...newHooks, ...p.hooks] } : p)),
-      );
-      return;
-    }
-    const base = starterOverrides[packId] || STARTER_PACKS.find((p) => p.id === packId);
-    if (base) {
-      setStarterOverrides((prev) => ({
-        ...prev,
-        [packId]: { ...base, hooks: [...newHooks, ...base.hooks] },
-      }));
-    }
+    updatePack(packId, (p) => ({ ...p, hooks: [...newHooks, ...p.hooks] }));
+  };
+
+  const handleToggleStarHook = (packId: string, hookId: string) => {
+    updatePack(packId, (p) => ({
+      ...p,
+      hooks: p.hooks.map((h) => (h.id === hookId ? { ...h, starred: !h.starred } : h)),
+    }));
+  };
+
+  const handleDeleteHook = (packId: string, hookId: string) => {
+    updatePack(packId, (p) => ({
+      ...p,
+      hooks: p.hooks.filter((h) => h.id !== hookId),
+    }));
+  };
+
+  const handleUpdateScript = (packId: string, script: UGCScript) => {
+    updatePack(packId, (p) => ({
+      ...p,
+      scripts: p.scripts.map((s) => (s.id === script.id ? script : s)),
+    }));
+  };
+
+  const handleAddScript = (packId: string, script: UGCScript) => {
+    updatePack(packId, (p) => ({
+      ...p,
+      scripts: [...p.scripts, script],
+    }));
+  };
+
+  const handleDeleteScript = (packId: string, scriptId: string) => {
+    updatePack(packId, (p) => ({
+      ...p,
+      scripts: p.scripts.filter((s) => s.id !== scriptId),
+    }));
   };
 
   const handleUpdateSocial = (packId: string, socialShowcase: SocialShowcase) => {
-    const isCustom = customPacks.some((p) => p.id === packId);
-    if (isCustom) {
-      setCustomPacks((prev) =>
-        prev.map((p) => (p.id === packId ? { ...p, socialShowcase } : p)),
-      );
-      return;
-    }
-    const base = starterOverrides[packId] || STARTER_PACKS.find((p) => p.id === packId);
-    if (base) {
-      setStarterOverrides((prev) => ({
-        ...prev,
-        [packId]: { ...base, socialShowcase },
-      }));
-    }
+    updatePack(packId, (p) => ({ ...p, socialShowcase }));
+  };
+
+  const handleUpdatePitch = (packId: string, clientPitch: ClientPitch) => {
+    updatePack(packId, (p) => ({ ...p, clientPitch }));
   };
 
   const selectPack = (id: string) => {
@@ -168,7 +238,7 @@ export default function App() {
       </nav>
 
       {/* Saved Ad Packs Library */}
-      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-4">
+      <div className="flex-1 overflow-y-auto px-3 py-4 space-y-3">
         <div className="flex items-center justify-between px-2">
           <span className="text-xs font-medium text-slate-500">Ad Packs</span>
           <button
@@ -184,8 +254,24 @@ export default function App() {
           </button>
         </div>
 
+        {/* Live Search Filter */}
+        <div className="relative px-1">
+          <Search
+            className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={packSearch}
+            onChange={(e) => setPackSearch(e.target.value)}
+            placeholder="Filter packs..."
+            aria-label="Filter saved ad packs"
+            className="w-full rounded-md border border-slate-200 bg-white pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400"
+          />
+        </div>
+
         <div className="space-y-1">
-          {customPacks.map((pack) => {
+          {filteredCustomPacks.map((pack) => {
             const active = pack.id === activePack.id;
             return (
               <button
@@ -206,8 +292,7 @@ export default function App() {
             );
           })}
 
-          {STARTER_PACKS.map((sp) => {
-            const pack = starterOverrides[sp.id] || sp;
+          {filteredStarterPacks.map((pack) => {
             const active = pack.id === activePack.id;
             return (
               <button
@@ -227,12 +312,18 @@ export default function App() {
               </button>
             );
           })}
+
+          {filteredCustomPacks.length === 0 && filteredStarterPacks.length === 0 && (
+            <p className="px-3 py-4 text-xs text-slate-500 text-center">
+              No packs match “{packSearch}”.
+            </p>
+          )}
         </div>
       </div>
 
       {/* Subtle Footer Note */}
       <div className="px-5 py-3.5 border-t border-slate-200 text-[11px] text-slate-500 shrink-0">
-        Custom packs saved locally in this browser.
+        Edits and custom packs saved locally.
       </div>
     </div>
   );
@@ -305,12 +396,23 @@ export default function App() {
               onDeletePack={handleDeletePack}
               onOpenHookLab={() => setActiveTab('hooks')}
               onOpenExport={() => setActiveTab('export')}
+              onUpdateScript={handleUpdateScript}
+              onAddScript={handleAddScript}
+              onDeleteScript={handleDeleteScript}
             />
           )}
           {activeTab === 'hooks' && (
-            <HookLabView pack={activePack} onAddHooks={handleAddHooks} />
+            <HookLabView
+              pack={activePack}
+              onAddHooks={handleAddHooks}
+              onToggleStarHook={handleToggleStarHook}
+              onDeleteHook={handleDeleteHook}
+            />
           )}
           {activeTab === 'prompts' && <PromptSystemView pack={activePack} />}
+          {activeTab === 'pitch' && (
+            <PitchView pack={activePack} onUpdatePitch={handleUpdatePitch} />
+          )}
           {activeTab === 'export' && <GitHubExportView pack={activePack} />}
           {activeTab === 'social' && (
             <SocialShowcaseView pack={activePack} onUpdateSocial={handleUpdateSocial} />

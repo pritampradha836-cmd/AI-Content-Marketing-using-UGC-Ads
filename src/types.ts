@@ -23,6 +23,7 @@ export interface UGCHook {
   visualCue: string;
   onScreenText: string;
   platformFit: Platform;
+  starred?: boolean;
 }
 
 export interface ScriptBeat {
@@ -60,6 +61,13 @@ export interface SocialShowcase {
   linkedinPost: string;
 }
 
+export interface ClientPitch {
+  coldEmailSubject: string;
+  coldEmailBody: string;
+  instagramDm: string;
+  whatsappMessage: string;
+}
+
 export interface UGCAdPack {
   id: string;
   isStarter?: boolean;
@@ -81,6 +89,7 @@ export interface UGCAdPack {
   ctaBank: string[];
   promptDocs: PromptDocumentation;
   socialShowcase: SocialShowcase;
+  clientPitch?: ClientPitch;
 }
 
 export interface BriefFormValues {
